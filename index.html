@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KARAKOL: Dağ Operasyonu 3D</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #0d1117; color: #fff; }
+        #game-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        #rotate-warning { display: none; position: fixed; inset: 0; background: #090c10; z-index: 9999; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+        @media screen and (orientation: portrait) { #rotate-warning { display: flex; } }
+        #menu-screen { position: fixed; inset: 0; background: linear-gradient(135deg, rgba(15, 23, 30, 0.95), rgba(28, 37, 44, 0.92)); z-index: 100; display: flex; flex-direction: column; justify-content: space-between; padding: 15px 25px; }
+        .header-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 8px; }
+        .header-bar h1 { font-size: 20px; letter-spacing: 2px; color: #eab308; }
+        .lobby-box { display: flex; gap: 8px; align-items: center; background: rgba(0,0,0,0.4); padding: 6px 12px; border-radius: 6px; border: 1px solid #334155; font-size: 12px; }
+        .lobby-box button { background: #2563eb; color: white; border: none; padding: 6px 10px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .class-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 10px 0; flex: 1; }
+        .class-card { background: rgba(30, 41, 59, 0.8); border: 2px solid #475569; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: 0.2s; }
+        .class-card.selected { border-color: #eab308; background: rgba(234, 179, 8, 0.15); transform: translateY(-2px); }
+        .class-card h3 { font-size: 14px; color: #f8fafc; margin-bottom: 4px; }
+        .class-card .weapon-tag { font-size: 11px; color: #38bdf8; font-weight: bold; margin-bottom: 6px; }
+        .class-card p { font-size: 10px; color: #cbd5e1; line-height: 1.3; }
+        #start-btn { background: #16a34a; color: white; border: none; padding: 12px; font-size: 16px; font-weight: bold; border-radius: 8px; letter-spacing: 1px; cursor: pointer; box-shadow: 0 4px 15px rgba(22, 163, 74, 0.4); }
+        #hud { display: none; position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+        .top-hud { position: absolute; top: 10px; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: flex-start; }
+        .status-panel { background: rgba(15, 23, 42, 0.7); padding: 6px 12px; border-radius: 6px; border-left: 3px solid #eab308; font-size: 12px; }
+        .health-bar-bg { width: 130px; height: 8px; background: #334155; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+        #health-fill { width: 100%; height: 100%; background: #22c55e; transition: width 0.2s; }
+        .radar-info { background: rgba(15, 23, 42, 0.7); padding: 6px 12px; border-radius: 6px; font-size: 11px; text-align: right; border-right: 3px solid #ef4444; }
+        #invite-ingame-btn { pointer-events: auto; background: rgba(37, 99, 235, 0.85); color: #fff; border: 1px solid #60a5fa; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); pointer-events: none; }
+        #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255, 255, 255, 0.85); }
+        #crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        #crosshair::after { left: 9px; top: 0; width: 2px; height: 20px; }
+        #scope-overlay { display: none; position: fixed; inset: 0; background: radial-gradient(circle, transparent 28%, rgba(0,0,0,0.96) 30%); z-index: 8; pointer-events: none; }
+        #joystick-zone { position: absolute; bottom: 20px; left: 20px; width: 120px; height: 120px; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 50%; pointer-events: auto; }
+        #joystick-knob { position: absolute; top: 35px; left: 35px; width: 46px; height: 46px; background: rgba(234, 179, 8, 0.75); border-radius: 50%; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+        .action-cluster { position: absolute; bottom: 20px; right: 20px; width: 190px; height: 165px; pointer-events: none; }
+        .ctrl-btn { position: absolute; pointer-events: auto; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); background: rgba(15, 23, 42, 0.75); color: white; font-weight: bold; font-size: 11px; display: flex; align-items: center; justify-content: center; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
+        .ctrl-btn:active { transform: scale(0.92); background: rgba(234, 179, 8, 0.6); }
+        #btn-fire { width: 72px; height: 72px; bottom: 0; right: 0; background: rgba(220, 38, 38, 0.8); border-color: #fca5a5; font-size: 13px; }
+        #btn-aim { width: 48px; height: 48px; bottom: 65px; right: 78px; }
+        #btn-jump { width: 48px; height: 48px; bottom: 85px; right: 12px; }
+        #btn-reload { width: 48px; height: 48px; bottom: 8px; right: 85px; }
+        #btn-vehicle { width: 52px; height: 52px; bottom: 122px; right: 68px; background: rgba(234, 179, 8, 0.85); color: #000; font-size: 10px; display: none; }
+        #btn-seat { width: 46px; height: 46px; bottom: 125px; right: 128px; background: rgba(56, 189, 248, 0.85); color: #000; font-size: 10px; display: none; }
+        #look-zone { position: absolute; top: 0; right: 0; width: 55%; height: 100%; pointer-events: auto; z-index: 2; }
+        #toast-msg { position: fixed; top: 55px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: #eab308; padding: 6px 16px; border-radius: 20px; font-size: 12px; z-index: 50; display: none; }
+    </style>
+</head>
+<body>
+<div id="rotate-warning"><h2 style="color:#eab308; margin-bottom:10px;">TELEFONU YATAY ÇEVİRİN</h2><p style="font-size:14px; color:#cbd5e1;">Karakol 3D operasyon arayüzü yatay ekran için tasarlanmıştır.</p></div>
+<div id="menu-screen">
+    <div class="header-bar"><h1>KARAKOL: DAĞ OPERASYONU</h1><div class="lobby-box"><span id="lobby-status">Lobi: Hazır (1/5 Oyuncu)</span><button onclick="copyInviteLink()">🔗 Davet Linki Kopyala</button></div></div>
+    <div class="class-grid" id="class-grid">
+        <div class="class-card selected" data-class="piyade" onclick="selectClass('piyade', this)"><div><h3>1. PİYADE</h3><div class="weapon-tag">M4A1 Karabin (5.56mm)</div><p>Orta mesafe taarruz. Seri atış, 30 mermilik şarjör ve dengeli hareket hızı.</p></div><span style="font-size:10px; color:#22c55e;">● Çok Yönlü</span></div>
+        <div class="class-card" data-class="keskin" onclick="selectClass('keskin', this)"><div><h3>2. KESKİN NİŞANCI</h3><div class="weapon-tag">M24 SWS (7.62mm)</div><p>8x optik dürbün. Dağ sırtlarından tek atışta düşman piyadelerini etkisiz kılar.</p></div><span style="font-size:10px; color:#38bdf8;">● Yüksek Hasar</span></div>
+        <div class="class-card" data-class="tanksavar" onclick="selectClass('tanksavar', this)"><div><h3>3. TANKSAVAR</h3><div class="weapon-tag">RPG-7 Roketatar</div><p>Zırh delici yüksek patlayıcılı başlık. Düşman T-72 tanklarını imha eder.</p></div><span style="font-size:10px; color:#f97316;">● Anti-Tank</span></div>
+        <div class="class-card" data-class="pilot" onclick="selectClass('pilot', this)"><div><h3>4. HELİKOPTER PİLOTU</h3><div class="weapon-tag">HK MP5 + AH-1 Cobra</div><p>Karakol pistindeki taarruz helikopterini uçurabilir. Mürettebat silahları kullanabilir.</p></div><span style="font-size:10px; color:#eab308;">● Hava Desteği</span></div>
+        <div class="class-card" data-class="ucaksavar" onclick="selectClass('ucaksavar', this)"><div><h3>5. UÇAKSAVAR</h3><div class="weapon-tag">FIM-92 Stinger</div><p>Isı güdümlü hava savunma füzesi. Düşman helikopterlerini gökyüzünde avlar.</p></div><span style="font-size:10px; color:#ef4444;">● Hava Savunma</span></div>
+    </div>
+    <button id="start-btn" onclick="startGame()">OPERASYONA BAŞLA (KARAKOLDAN ÇIK)</button>
+</div>
+<div id="hud">
+    <div id="look-zone"></div><div id="scope-overlay"></div><div id="crosshair"></div><div id="toast-msg"></div>
+    <div class="top-hud"><div class="status-panel"><div id="hud-class-weapon" style="font-weight:bold; color:#eab308;">PİYADE | M4A1 (30/30)</div><div class="health-bar-bg"><div id="health-fill"></div></div><div id="hud-mode" style="font-size:10px; color:#94a3b8; margin-top:3px;">Mod: Yaya (1. Şahıs FPS)</div></div><button id="invite-ingame-btn" onclick="copyInviteLink()">👥 Arkadaş Davet Et (<span id="player-count">1</span>/5)</button><div class="radar-info"><div id="enemy-stats" style="color:#fca5a5; font-weight:bold;">Düşman: Piyade | Tank | Heli</div><div id="score-stats" style="color:#cbd5e1; margin-top:2px;">İmha Edilen: 0</div></div></div>
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div class="action-cluster"><button class="ctrl-btn" id="btn-seat" onclick="switchHeliSeat()">KOLTUK<br>DEĞİŞ</button><button class="ctrl-btn" id="btn-vehicle" onclick="toggleVehicle()">HELİYE<br>BİN / İN</button><button class="ctrl-btn" id="btn-jump">ZIPLA</button><button class="ctrl-btn" id="btn-aim" onclick="toggleAim()">DÜRBÜN</button><button class="ctrl-btn" id="btn-reload" onclick="reloadWeapon()">ŞARJÖR</button><button class="ctrl-btn" id="btn-fire">ATEŞ</button></div>
+</div>
+<canvas id="game-canvas"></canvas>
+<script>
+const CLASSES = {
+    piyade: { name: "PİYADE", weapon: "M4A1 Karabin", ammoMax: 30, ammo: 30, fireRate: 130, damage: 28, speed: 65, zoomFov: 50, color: 0x3b82f6, type: 'bullet' },
+    keskin: { name: "KESKİN NİŞANCI", weapon: "M24 SWS", ammoMax: 5, ammo: 5, fireRate: 1100, damage: 110, speed: 120, zoomFov: 18, color: 0x10b981, type: 'sniper' },
+    tanksavar: { name: "TANKSAVAR", weapon: "RPG-7", ammoMax: 1, ammo: 1, fireRate: 2000, damage: 250, speed: 45, zoomFov: 45, color: 0xf97316, type: 'rpg' },
+    pilot: { name: "HELİKOPTER PİLOTU", weapon: "HK MP5", ammoMax: 25, ammo: 25, fireRate: 110, damage: 22, speed: 60, zoomFov: 55, color: 0xeab308, type: 'bullet' },
+    ucaksavar: { name: "UÇAKSAVAR", weapon: "FIM-92 Stinger", ammoMax: 1, ammo: 1, fireRate: 2200, damage: 300, speed: 70, zoomFov: 40, color: 0xef4444, type: 'stinger' }
+};
+let selectedClassKey = 'piyade';
+let player = { hp: 100, maxHp: 100, pos: new THREE.Vector3(0, 5, 0), vel: new THREE.Vector3(), yaw: 0, pitch: 0, onGround: false, isAiming: false, lastShot: 0, reloading: false, inHeli: false, heliSeat: 'none', kills: 0 };
+let peer = null, connections = {}, remotePlayers = {}, roomHostId = new URLSearchParams(window.location.search).get('room'), myPeerId = null;
+function initMultiplayer() {
+    peer = new Peer();
+    peer.on('open', (id) => { myPeerId = id; if (roomHostId && roomHostId !== id) { const conn = peer.connect(roomHostId); setupConnection(conn); showToast("Arkadaşının karakoluna bağlanıldı!"); } updatePlayerCount(); });
+    peer.on('connection', (conn) => { if (Object.keys(connections).length >= 4) { conn.close(); return; } setupConnection(conn); showToast("Yeni bir asker karakola katıldı!"); });
+}
+function setupConnection(conn) {
+    conn.on('open', () => { connections[conn.peer] = conn; updatePlayerCount(); });
+    conn.on('data', (data) => {
+        if (data.type === 'state') updateRemotePlayer(conn.peer, data);
+        else if (data.type === 'heli') { if (!player.inHeli) { heli.mesh.position.set(data.x, data.y, data.z); heli.mesh.rotation.set(data.rx, data.ry, data.rz); } if (data.seat === 'pilot') heli.pilotId = conn.peer; if (data.seat === 'gunner') heli.gunnerId = conn.peer; }
+        else if (data.type === 'shoot') spawnProjectile(new THREE.Vector3(data.ox, data.oy, data.oz), new THREE.Vector3(data.dx, data.dy, data.dz), data.wType, false);
+    });
+    conn.on('close', () => { delete connections[conn.peer]; if (remotePlayers[conn.peer]) { scene.remove(remotePlayers[conn.peer]); delete remotePlayers[conn.peer]; } updatePlayerCount(); });
+}
+function broadcastData(payload) { Object.values(connections).forEach(conn => { if (conn.open) conn.send(payload); }); }
+function updatePlayerCount() { const count = Object.keys(connections).length + 1; document.getElementById('lobby-status').innerText = `Lobi: Aktif (${count}/5 Oyuncu)`; document.getElementById('player-count').innerText = count; }
+function copyInviteLink() { const targetRoom = roomHostId || myPeerId || ''; const url = `${window.location.origin}${window.location.pathname}?room=${targetRoom}`; navigator.clipboard.writeText(url).then(() => showToast("Davet linki kopyalandı! WhatsApp'tan arkadaşına at.")).catch(() => prompt("Bu linki kopyalayıp arkadaşına gönder:", url)); }
+let scene, camera, renderer, clock, colliders = [], projectiles = [], enemies = [], weaponMesh;
+let heli = { mesh: null, rotor: null, vel: new THREE.Vector3(), pilotId: null, gunnerId: null, gunPitch: 0 };
+function getTerrainHeight(x, z) { const distFromBase = Math.hypot(x, z); let baseFactor = Math.min(1, Math.max(0, (distFromBase - 28) / 35)); let mountain = Math.sin(x * 0.025) * Math.cos(z * 0.025) * 18 + Math.sin(x * 0.07 + z * 0.05) * 5 + Math.max(0, (distFromBase - 90) * 0.25); return mountain * baseFactor; }
+function initScene() {
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0x6b7c85); scene.fog = new THREE.FogExp2(0x6b7c85, 0.0045);
+    camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 600);
+    renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: false }); renderer.setSize(window.innerWidth, window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); clock = new THREE.Clock();
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x3f3f46, 0.9)); const dirLight = new THREE.DirectionalLight(0xfef08a, 0.85); dirLight.position.set(80, 150, 60); scene.add(dirLight);
+    const geo = new THREE.PlaneGeometry(500, 500, 85, 85); geo.rotateX(-Math.PI / 2); const posAttr = geo.attributes.position; const colors = [];
+    for (let i = 0; i < posAttr.count; i++) { const vx = posAttr.getX(i), vz = posAttr.getZ(i), vy = getTerrainHeight(vx, vz); posAttr.setY(i, vy); if (vy > 12) colors.push(0.45, 0.44, 0.42); else if (vy > 2) colors.push(0.36, 0.38, 0.28); else colors.push(0.32, 0.30, 0.26); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals(); scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    buildOutpost(); buildRuinedVillage(); buildPlayerHelicopter(); buildFirstPersonWeapon(); spawnWaveEnemies();
+}
+function buildOutpost() {
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0x52525b }), sandbagMat = new THREE.MeshLambertMaterial({ color: 0x78716c });
+    [[0, 1.5, -22, 44, 3, 1.5], [-22, 1.5, 0, 1.5, 3, 44], [22, 1.5, 0, 1.5, 3, 44], [-12, 1.5, 22, 20, 3, 1.5], [12, 1.5, 22, 20, 3, 1.5]].forEach(w => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w[3], w[4], w[5]), wallMat); mesh.position.set(w[0], w[1], w[2]); scene.add(mesh); colliders.push(new THREE.Box3().setFromObject(mesh)); });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.2, 16), new THREE.MeshLambertMaterial({ color: 0x27272a })); pad.position.set(-12, 0.1, -10); scene.add(pad);
+    for (let i = 0; i < 6; i++) { const box = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.2), sandbagMat); box.position.set((i - 2.5) * 5, 0.6, 16); scene.add(box); colliders.push(new THREE.Box3().setFromObject(box)); }
+}
+function buildRuinedVillage() {
+    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x64605a }), roofMat = new THREE.MeshLambertMaterial({ color: 0x44403c });
+    [[35, 55], [55, 65], [20, 85], [-40, 70], [-65, 95], [75, 110], [-25, 130], [45, 145], [-80, 45], [90, 35]].forEach(([hx, hz]) => {
+        const group = new THREE.Group(); group.position.set(hx, getTerrainHeight(hx, hz), hz);
+        const w1 = new THREE.Mesh(new THREE.BoxGeometry(8, 3.5, 0.6), stoneMat); w1.position.set(0, 1.75, -3.5); const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.8, 7), stoneMat); w2.position.set(-3.7, 1.4, 0); const w3 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.8, 5), stoneMat); w3.position.set(3.7, 1.9, -1); const roof = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.3, 4.5), roofMat); roof.position.set(0, 3.1, -1.5); roof.rotation.z = 0.18;
+        group.add(w1, w2, w3, roof); scene.add(group); colliders.push(new THREE.Box3().setFromObject(w1), new THREE.Box3().setFromObject(w2), new THREE.Box3().setFromObject(w3));
+    });
+}
+function buildPlayerHelicopter() {
+    heli.mesh = new THREE.Group(); const bodyMat = new THREE.MeshLambertMaterial({ color: 0x365314 }), glassMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const fuselage = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 6.5), bodyMat), cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 2.5), glassMat); cockpit.position.set(0, 0.2, 2.2); const tail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 4.5), bodyMat); tail.position.set(0, 0.4, -4.5); const wings = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.2, 1.2), bodyMat); wings.position.set(0, -0.1, 0.5); heli.rotor = new THREE.Mesh(new THREE.BoxGeometry(11, 0.1, 0.4), glassMat); heli.rotor.position.set(0, 1.3, 0);
+    heli.mesh.add(fuselage, cockpit, tail, wings, heli.rotor); heli.mesh.position.set(-12, 1.3, -10); scene.add(heli.mesh);
+}
+function buildFirstPersonWeapon() { weaponMesh = new THREE.Group(); const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.65), new THREE.MeshLambertMaterial({ color: 0x1e293b })); barrel.position.set(0.28, -0.22, -0.45); weaponMesh.add(barrel); camera.add(weaponMesh); scene.add(camera); }
+function updateRemotePlayer(id, data) { if (!remotePlayers[id]) { const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.9), new THREE.MeshLambertMaterial({ color: 0x38bdf8 })); scene.add(mesh); remotePlayers[id] = mesh; } remotePlayers[id].position.set(data.x, data.y, data.z); remotePlayers[id].rotation.y = data.yaw; remotePlayers[id].visible = !data.inHeli; }
+function spawnWaveEnemies() {
+    for (let i = 0; i < 12; i++) { const isSniper = i % 3 === 0, angle = (i / 12) * Math.PI * 2, dist = isSniper ? 110 + Math.random() * 50 : 65 + Math.random() * 60, ex = Math.cos(angle) * dist, ez = Math.sin(angle) * dist, ey = getTerrainHeight(ex, ez) + 1; const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshLambertMaterial({ color: isSniper ? 0xa855f7 : 0xdc2626 })); mesh.position.set(ex, ey, ez); scene.add(mesh); enemies.push({ type: isSniper ? 'sniper' : 'infantry', mesh, hp: isSniper ? 80 : 100, lastShot: Math.random() * 2000, speed: isSniper ? 1.5 : 4.2 }); }
+    for (let i = 0; i < 3; i++) { const tx = (i - 1) * 75, tz = 115 + i * 20, ty = getTerrainHeight(tx, tz) + 1.2, tankGroup = new THREE.Group(); const hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 6.2), new THREE.MeshLambertMaterial({ color: 0x7f1d1d })), turret = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 3.0), new THREE.MeshLambertMaterial({ color: 0x991b1b })); turret.position.y = 1.2; const cannon = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 4.5), new THREE.MeshLambertMaterial({ color: 0x18181b })); cannon.position.set(0, 1.2, 3.2); tankGroup.add(hull, turret, cannon); tankGroup.position.set(tx, ty, tz); scene.add(tankGroup); enemies.push({ type: 'tank', mesh: tankGroup, hp: 450, lastShot: 0, speed: 3.0 }); }
+    for (let i = 0; i < 2; i++) { const heliGroup = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.0, 7.0), new THREE.MeshLambertMaterial({ color: 0x450a0a })), blade = new THREE.Mesh(new THREE.BoxGeometry(11, 0.15, 0.5), new THREE.MeshLambertMaterial({ color: 0x09090b })); blade.position.y = 1.3; heliGroup.add(body, blade); heliGroup.position.set(i === 0 ? -90 : 90, 42, 130); scene.add(heliGroup); enemies.push({ type: 'enemy_heli', mesh: heliGroup, blade, hp: 300, lastShot: 0, orbitAngle: i * Math.PI }); }
+}
+function fireWeapon() {
+    const now = performance.now(), cls = CLASSES[selectedClassKey];
+    if (player.inHeli) { if (now - player.lastShot < (player.heliSeat === 'gunner' ? 140 : 450)) return; player.lastShot = now; const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ')), origin = heli.mesh.position.clone().add(new THREE.Vector3(0, -1.2, 0)), wType = player.heliSeat === 'gunner' ? 'heli_cannon' : 'rpg'; spawnProjectile(origin, dir, wType, true); broadcastData({ type: 'shoot', ox: origin.x, oy: origin.y, oz: origin.z, dx: dir.x, dy: dir.y, dz: dir.z, wType }); return; }
+    if (player.reloading || now - player.lastShot < cls.fireRate) return; if (cls.ammo <= 0) { reloadWeapon(); return; } cls.ammo--; player.lastShot = now; updateHudText(); const dir = new THREE.Vector3(); camera.getWorldDirection(dir); const origin = camera.position.clone().addScaledVector(dir, 1.0); spawnProjectile(origin, dir, cls.type, true); broadcastData({ type: 'shoot', ox: origin.x, oy: origin.y, oz: origin.z, dx: dir.x, dy: dir.y, dz: dir.z, wType: cls.type }); player.pitch += (cls.type === 'rpg' || cls.type === 'sniper') ? 0.04 : 0.012; if (cls.ammo === 0) reloadWeapon();
+}
+function reloadWeapon() { const cls = CLASSES[selectedClassKey]; if (player.reloading || cls.ammo === cls.ammoMax) return; player.reloading = true; showToast(`${cls.weapon} şarjör değiştiriliyor...`); setTimeout(() => { cls.ammo = cls.ammoMax; player.reloading = false; updateHudText(); }, 1500); }
+function spawnProjectile(origin, dir, wType, isFriendly) {
+    let color = 0xfef08a, size = 0.15, speed = 110, gravity = 4.5, dmg = 30;
+    if (wType === 'sniper') { speed = 180; gravity = 1.5; dmg = 115; color = 0x38bdf8; } else if (wType === 'rpg') { size = 0.35; speed = 55; gravity = 3.0; dmg = 260; color = 0xf97316; } else if (wType === 'stinger') { size = 0.35; speed = 85; gravity = 0; dmg = 320; color = 0xef4444; } else if (wType === 'heli_cannon') { size = 0.25; speed = 130; gravity = 2.0; dmg = 55; color = 0xfacc15; } else if (wType === 'enemy_shell') { size = 0.4; speed = 55; gravity = 4.0; dmg = 35; color = 0xff0000; }
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 6, 6), new THREE.MeshBasicMaterial({ color })); mesh.position.copy(origin); scene.add(mesh); projectiles.push({ mesh, vel: dir.clone().normalize().multiplyScalar(speed), gravity, dmg, wType, isFriendly, life: 4.0 });
+}
+function toggleVehicle() {
+    if (player.inHeli) { player.inHeli = false; if (player.heliSeat === 'pilot') heli.pilotId = null; if (player.heliSeat === 'gunner') heli.gunnerId = null; player.heliSeat = 'none'; player.pos.copy(heli.mesh.position).add(new THREE.Vector3(3.5, 1, 0)); weaponMesh.visible = true; document.getElementById('btn-seat').style.display = 'none'; document.getElementById('btn-jump').innerText = 'ZIPLA'; document.getElementById('btn-reload').innerText = 'ŞARJÖR'; showToast("Helikopterden inildi."); }
+    else { if (!heli.pilotId && selectedClassKey === 'pilot') { player.inHeli = true; player.heliSeat = 'pilot'; heli.pilotId = myPeerId || 'local'; showToast("PİLOT KOLTUĞU: 3. Şahıs Uçuş Aktif!"); } else if (!heli.gunnerId) { player.inHeli = true; player.heliSeat = 'gunner'; heli.gunnerId = myPeerId || 'local'; showToast("NİŞANCI KOLTUĞU: 20mm Burun Topu Aktif!"); } else { showToast("Pilot koltuğu için Helikopter Pilotu sınıfı gerekir veya araç dolu!"); return; } weaponMesh.visible = false; player.isAiming = false; document.getElementById('scope-overlay').style.display = 'none'; document.getElementById('btn-seat').style.display = 'flex'; document.getElementById('btn-jump').innerText = 'YÜKSEL'; document.getElementById('btn-reload').innerText = 'ALÇAL'; }
+    updateHudText();
+}
+function switchHeliSeat() { if (!player.inHeli) return; if (player.heliSeat === 'pilot' && !heli.gunnerId) { heli.pilotId = null; heli.gunnerId = myPeerId || 'local'; player.heliSeat = 'gunner'; showToast("Mürettebat Nişancı koltuğuna geçildi!"); } else if (player.heliSeat === 'gunner' && !heli.pilotId && selectedClassKey === 'pilot') { heli.gunnerId = null; heli.pilotId = myPeerId || 'local'; player.heliSeat = 'pilot'; showToast("Pilot koltuğuna geçildi!"); } else showToast("Diğer koltuk dolu veya pilot yetkiniz yok."); updateHudText(); }
+let joyInput = { x: 0, y: 0 }, isFiring = false, isJumping = false, isDescending = false;
+function setupMobileControls() {
+    const joyZone = document.getElementById('joystick-zone'), joyKnob = document.getElementById('joystick-knob'); let joyTouchId = null;
+    joyZone.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; joyTouchId = t.identifier; updateJoystick(t); }, { passive: false }); joyZone.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyTouchId) updateJoystick(t); }, { passive: false });
+    const resetJoy = e => { for (const t of e.changedTouches) if (t.identifier === joyTouchId) { joyTouchId = null; joyInput = { x: 0, y: 0 }; joyKnob.style.transform = 'translate(0px, 0px)'; } }; joyZone.addEventListener('touchend', resetJoy); joyZone.addEventListener('touchcancel', resetJoy);
+    function updateJoystick(touch) { const rect = joyZone.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2; let dx = touch.clientX - cx, dy = touch.clientY - cy; const maxR = 38, dist = Math.hypot(dx, dy); if (dist > maxR) { dx = dx / dist * maxR; dy = dy / dist * maxR; } joyKnob.style.transform = `translate(${dx}px, ${dy}px)`; joyInput.x = dx / maxR; joyInput.y = dy / maxR; }
+    const lookZone = document.getElementById('look-zone'); let lookTouchId = null, lastLookX = 0, lastLookY = 0;
+    lookZone.addEventListener('touchstart', e => { const t = e.changedTouches[0]; lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY; }); lookZone.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === lookTouchId) { const sens = player.isAiming ? 0.0018 : 0.0042; player.yaw -= (t.clientX - lastLookX) * sens; player.pitch -= (t.clientY - lastLookY) * sens; player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch)); lastLookX = t.clientX; lastLookY = t.clientY; } }); lookZone.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null; });
+    const btnFire = document.getElementById('btn-fire'); btnFire.addEventListener('touchstart', e => { e.preventDefault(); isFiring = true; fireWeapon(); }); btnFire.addEventListener('touchend', () => { isFiring = false; }); btnFire.addEventListener('mousedown', () => { isFiring = true; fireWeapon(); }); btnFire.addEventListener('mouseup', () => { isFiring = false; });
+    const btnJump = document.getElementById('btn-jump'); btnJump.addEventListener('touchstart', e => { e.preventDefault(); isJumping = true; }); btnJump.addEventListener('touchend', () => { isJumping = false; }); const btnReload = document.getElementById('btn-reload'); btnReload.addEventListener('touchstart', e => { e.preventDefault(); isDescending = true; }); btnReload.addEventListener('touchend', () => { isDescending = false; });
+}
+function toggleAim() { if (player.inHeli) return; player.isAiming = !player.isAiming; const cls = CLASSES[selectedClassKey]; camera.fov = player.isAiming ? cls.zoomFov : 70; camera.updateProjectionMatrix(); document.getElementById('scope-overlay').style.display = player.isAiming && selectedClassKey === 'keskin' ? 'block' : 'none'; }
+function animate() {
+    requestAnimationFrame(animate); const dt = Math.min(clock.getDelta(), 0.05); if (isFiring) fireWeapon(); if (heli.rotor) heli.rotor.rotation.y += (heli.pilotId ? 25 : 2) * dt;
+    if (!player.inHeli) {
+        const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)), moveDir = new THREE.Vector3().addScaledVector(forward, -joyInput.y).addScaledVector(right, joyInput.x), speed = player.isAiming ? 5.5 : 10.5; player.pos.addScaledVector(moveDir, speed * dt);
+        if (isJumping && player.onGround) { player.vel.y = 8.5; player.onGround = false; } player.vel.y -= 20 * dt; player.pos.y += player.vel.y * dt; const groundY = getTerrainHeight(player.pos.x, player.pos.z) + 1.75; if (player.pos.y <= groundY) { player.pos.y = groundY; player.vel.y = 0; player.onGround = true; }
+        camera.position.copy(player.pos); camera.rotation.order = 'YXZ'; camera.rotation.y = player.yaw; camera.rotation.x = player.pitch; const distToHeli = player.pos.distanceTo(heli.mesh.position); document.getElementById('btn-vehicle').style.display = distToHeli < 7 ? 'flex' : 'none';
+    } else {
+        if (player.heliSeat === 'pilot') { const hForward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), hRight = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)); heli.vel.addScaledVector(hForward, -joyInput.y * 28 * dt); heli.vel.addScaledVector(hRight, joyInput.x * 20 * dt); if (isJumping) heli.vel.y += 18 * dt; if (isDescending) heli.vel.y -= 18 * dt; heli.vel.multiplyScalar(0.95); heli.mesh.position.addScaledVector(heli.vel, dt); const minH = getTerrainHeight(heli.mesh.position.x, heli.mesh.position.z) + 1.3; if (heli.mesh.position.y < minH) { heli.mesh.position.y = minH; heli.vel.y = Math.max(0, heli.vel.y); } heli.mesh.rotation.y = player.yaw; heli.mesh.rotation.x = joyInput.y * 0.25; heli.mesh.rotation.z = -joyInput.x * 0.25; broadcastData({ type: 'heli', seat: 'pilot', x: heli.mesh.position.x, y: heli.mesh.position.y, z: heli.mesh.position.z, rx: heli.mesh.rotation.x, ry: heli.mesh.rotation.y, rz: heli.mesh.rotation.z }); }
+        const camOffset = new THREE.Vector3(0, 4.5, 13).applyEuler(new THREE.Euler(player.pitch * 0.5, player.yaw, 0, 'YXZ')); camera.position.copy(heli.mesh.position).add(camOffset); camera.lookAt(heli.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)));
+    }
+    for (let i = projectiles.length - 1; i >= 0; i--) { const p = projectiles[i]; p.life -= dt; p.vel.y -= p.gravity * dt; if (p.wType === 'stinger' && p.isFriendly) { const targetHeli = enemies.find(e => e.type === 'enemy_heli'); if (targetHeli) { const toTarget = targetHeli.mesh.position.clone().sub(p.mesh.position).normalize(); p.vel.lerp(toTarget.multiplyScalar(85), 5 * dt); } } p.mesh.position.addScaledVector(p.vel, dt); let hit = false;
+        if (p.isFriendly) { for (let j = enemies.length - 1; j >= 0; j--) { const e = enemies[j], hitRadius = e.type === 'tank' || e.type === 'enemy_heli' ? 4.2 : 1.6; if (p.mesh.position.distanceTo(e.mesh.position) < hitRadius) { e.hp -= p.dmg; hit = true; if (e.hp <= 0) { scene.remove(e.mesh); enemies.splice(j, 1); player.kills++; updateHudText(); showToast(`Düşman ${e.type.toUpperCase()} imha edildi!`); } break; } } }
+        else { const targetPos = player.inHeli ? heli.mesh.position : player.pos; if (p.mesh.position.distanceTo(targetPos) < 2.2) { player.hp -= p.dmg; hit = true; updateHudText(); if (player.hp <= 0) respawnPlayer(); } }
+        if (hit || p.life <= 0 || p.mesh.position.y < getTerrainHeight(p.mesh.position.x, p.mesh.position.z)) { scene.remove(p.mesh); projectiles.splice(i, 1); }
+    }
+    const now = performance.now(), targetPlayerPos = player.inHeli ? heli.mesh.position : player.pos; enemies.forEach(e => {
+        const dist = e.mesh.position.distanceTo(targetPlayerPos); if (e.type === 'enemy_heli') { e.orbitAngle += 0.35 * dt; e.blade.rotation.y += 20 * dt; e.mesh.position.x = Math.cos(e.orbitAngle) * 85; e.mesh.position.z = 90 + Math.sin(e.orbitAngle) * 85; e.mesh.lookAt(targetPlayerPos); }
+        else { e.mesh.lookAt(targetPlayerPos.x, e.mesh.position.y, targetPlayerPos.z); if (dist > (e.type === 'sniper' ? 75 : 28) && dist < 180) { const move = targetPlayerPos.clone().sub(e.mesh.position).setY(0).normalize(); e.mesh.position.addScaledVector(move, e.speed * dt); e.mesh.position.y = getTerrainHeight(e.mesh.position.x, e.mesh.position.z) + (e.type === 'tank' ? 1.2 : 1.0); } }
+        const fireCooldown = e.type === 'tank' ? 4000 : e.type === 'sniper' ? 3500 : 2200; if (dist < 140 && now - e.lastShot > fireCooldown) { e.lastShot = now; const aimDir = targetPlayerPos.clone().sub(e.mesh.position).normalize(); aimDir.x += (Math.random() - 0.5) * 0.08; aimDir.y += (Math.random() - 0.5) * 0.06; spawnProjectile(e.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), aimDir, e.type === 'tank' ? 'enemy_shell' : 'bullet', false); }
+    });
+    broadcastData({ type: 'state', x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, inHeli: player.inHeli }); renderer.render(scene, camera);
+}
+function selectClass(key, el) { selectedClassKey = key; document.querySelectorAll('.class-card').forEach(c => c.classList.remove('selected')); el.classList.add('selected'); }
+function startGame() { document.getElementById('menu-screen').style.display = 'none'; document.getElementById('hud').style.display = 'block'; initScene(); setupMobileControls(); respawnPlayer(); updateHudText(); animate(); }
+function respawnPlayer() { player.hp = 100; player.inHeli = false; player.pos.set((Math.random() - 0.5) * 14, 3, (Math.random() - 0.5) * 14); updateHudText(); showToast("Karakoldan konuşlandırıldın!"); }
+function updateHudText() { const cls = CLASSES[selectedClassKey]; document.getElementById('health-fill').style.width = `${Math.max(0, player.hp)}%`; if (player.inHeli) { document.getElementById('hud-class-weapon').innerText = `AH-1 COBRA | ${player.heliSeat === 'pilot' ? 'ROKET PODU' : '20MM BURUN TOPU'}`; document.getElementById('hud-mode').innerText = `Mod: 3. Şahıs Helikopter (${player.heliSeat.toUpperCase()})`; } else { document.getElementById('hud-class-weapon').innerText = `${cls.name} | ${cls.weapon} (${cls.ammo}/${cls.ammoMax})`; document.getElementById('hud-mode').innerText = 'Mod: Yaya (1. Şahıs FPS)'; } document.getElementById('score-stats').innerText = `İmha Edilen: ${player.kills} | Kalan Düşman: ${enemies.length}`; }
+function showToast(text) { const t = document.getElementById('toast-msg'); t.innerText = text; t.style.display = 'block'; clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2800); }
+window.addEventListener('resize', () => { if (!camera || !renderer) return; camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+initMultiplayer();
+</script>
+</body>
+</html>
